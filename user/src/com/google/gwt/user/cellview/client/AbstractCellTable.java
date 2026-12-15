@@ -1745,7 +1745,9 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
 
   @Override
   protected Element getKeyboardSelectedElement() {
-    return getKeyboardSelectedElement(getKeyboardSelectedTableCellElement());
+    TableCellElement td = getKeyboardSelectedTableCellElement();
+    Element elem = getKeyboardSelectedElement(td);
+    return elem == null ? getCellParent(td) : elem;
   }
 
   /**
@@ -2252,11 +2254,10 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
       setStyleName(td, cellStyle, updatedSelection && selected && isKeyboardSelected);
 
       // Mark as focusable.
-      final Element focusable = getKeyboardSelectedElement(td);
-      if (focusable == null) {
-        // An override found nothing in this cell to select.
-        continue;
-      }
+      // An override that finds nothing in the cell to select leaves the cell
+      // parent as the tab stop, so that the table always has one.
+      Element overridden = getKeyboardSelectedElement(td);
+      final Element focusable = overridden == null ? getCellParent(td) : overridden;
       setFocusable(focusable, selected && isKeyboardSelected);
 
       // Move focus to the cell.
@@ -2495,7 +2496,8 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
    * </p>
    *
    * @param td the table cell, which may be null
-   * @return the keyboard selected element, or null if there is none
+   * @return the keyboard selected element, or null to use the element the
+   *         cell is rendered into
    */
   protected Element getKeyboardSelectedElement(TableCellElement td) {
     return getCellParent(td);

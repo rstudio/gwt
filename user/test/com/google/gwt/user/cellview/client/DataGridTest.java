@@ -427,7 +427,8 @@ public class DataGridTest extends AbstractCellTableTestBase<DataGrid<String>> {
   }
 
   /**
-   * Test that an override may return null for a cell with nothing to select.
+   * Test that an override may return null for a cell with nothing to select,
+   * and that selecting such a cell still leaves the table a tab stop.
    */
   public void testKeyboardSelectedElementOverrideReturnsNull() {
     DataGrid<String> table = new DataGrid<String>() {
@@ -452,8 +453,14 @@ public class DataGridTest extends AbstractCellTableTestBase<DataGrid<String>> {
     table.getPresenter().flush();
     TableCellElement td = table.getRowElement(1).getCells().getItem(0);
     assertEquals(0, td.getFirstChildElement().getTabIndex());
-    assertFalse(table.getRowElement(1).getCells().getItem(1).getFirstChildElement()
-        .hasAttribute("tabindex"));
+    Element other = table.getRowElement(1).getCells().getItem(1).getFirstChildElement();
+    assertFalse(other.hasAttribute("tabindex"));
+
+    table.setKeyboardSelectedColumn(1, false);
+    table.getPresenter().flush();
+    assertEquals(0, other.getTabIndex());
+    assertSame(other, table.getKeyboardSelectedElement());
+    assertFalse(td.getFirstChildElement().hasAttribute("tabindex"));
 
     RootPanel.get().remove(table);
   }
