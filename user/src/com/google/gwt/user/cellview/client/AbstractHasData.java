@@ -52,7 +52,6 @@ import com.google.gwt.view.client.SelectionModel;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -1184,15 +1183,6 @@ public abstract class AbstractHasData<T> extends Composite implements HasData<T>
    */
   protected abstract boolean resetFocusOnCell();
 
-  private static boolean isNativeTabStop(Element elem) {
-    String tag = elem.getTagName().toLowerCase(Locale.ROOT);
-    if ("a".equals(tag) || "area".equals(tag)) {
-      return elem.hasAttribute("href");
-    }
-    return "button".equals(tag) || "input".equals(tag) || "select".equals(tag)
-        || "textarea".equals(tag);
-  }
-
   /**
    * Make an element focusable or not.
    * 
@@ -1212,11 +1202,6 @@ public abstract class AbstractHasData<T> extends Composite implements HasData<T>
       elem.setTabIndex(-1);
       elem.removeAttribute("tabIndex");
       elem.removeAttribute("accessKey");
-      // An element that is a tab stop natively, such as a button, is one
-      // again without the attribute.
-      if (isNativeTabStop(elem)) {
-        elem.setTabIndex(-1);
-      }
     }
   }
 

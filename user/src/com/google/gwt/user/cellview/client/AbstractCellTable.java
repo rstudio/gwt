@@ -2259,6 +2259,12 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
       Element overridden = getKeyboardSelectedElement(td);
       final Element focusable = overridden == null ? getCellParent(td) : overridden;
       setFocusable(focusable, selected && isKeyboardSelected);
+      if (overridden != null && !(selected && isKeyboardSelected)
+          && overridden != getCellParent(td)) {
+        // An element a subclass chose may be a tab stop natively, such as a
+        // button, and would be one again with its tabindex removed.
+        overridden.setTabIndex(-1);
+      }
 
       // Move focus to the cell.
       if (selected && stealFocus && !cellIsEditing && isKeyboardSelected) {
