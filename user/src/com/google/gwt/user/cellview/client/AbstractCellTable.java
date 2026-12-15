@@ -1746,6 +1746,10 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
   @Override
   protected Element getKeyboardSelectedElement() {
     TableCellElement td = getKeyboardSelectedTableCellElement();
+    if (td == null) {
+      // An empty table, or one with keyboard selection disabled, has none.
+      return null;
+    }
     Element elem = getKeyboardSelectedElement(td);
     return elem == null ? getCellParent(td) : elem;
   }
@@ -2256,14 +2260,19 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
       // Mark as focusable.
       // An override that finds nothing in the cell to select leaves the cell
       // parent as the tab stop, so that the table always has one.
+      Element cellParent = getCellParent(td);
       Element overridden = getKeyboardSelectedElement(td);
-      final Element focusable = overridden == null ? getCellParent(td) : overridden;
+      final Element focusable = overridden == null ? cellParent : overridden;
       setFocusable(focusable, selected && isKeyboardSelected);
-      if (overridden != null && !(selected && isKeyboardSelected)
-          && overridden != getCellParent(td)) {
-        // An element a subclass chose may be a tab stop natively, such as a
-        // button, and would be one again with its tabindex removed.
-        overridden.setTabIndex(-1);
+      if (focusable != cellParent) {
+        // The cell parent was the tab stop if the override returned null when
+        // this cell was selected, before the cell rendered what it returns now.
+        setFocusable(cellParent, false);
+        if (!(selected && isKeyboardSelected)) {
+          // An element a subclass chose may be a tab stop natively, such as a
+          // button, and would be one again with its tabindex removed.
+          focusable.setTabIndex(-1);
+        }
       }
 
       // Move focus to the cell.
@@ -2501,7 +2510,15 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
    * so a table that focuses a control has to let that key reach it.
    * </p>
    *
-   * @param td the table cell, which may be null
+   * <p>
+   * The tab stop is set on the returned element when its row is rendered or
+   * keyboard selected, and not again when the cell alone is re-rendered. A
+   * cell that replaces its contents, as {@link Cell#setValue} does, replaces
+   * the element and leaves the table without a tab stop until its keyboard
+   * selection next changes, so an overriding table should not use such cells.
+   * </p>
+   *
+   * @param td the table cell, never null
    * @return the keyboard selected element, or null to use the element the
    *         cell is rendered into
    */

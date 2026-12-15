@@ -427,6 +427,77 @@ public class DataGridTest extends AbstractCellTableTestBase<DataGrid<String>> {
   }
 
   /**
+   * Test that the override is not asked about a cell when there is none: an
+   * empty table has no keyboard selected cell.
+   */
+  public void testKeyboardSelectedElementOverrideWithNoRows() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        return td.getElementsByTagName("button").getItem(0);
+      }
+    };
+    table.addColumn(new TextColumn<String>() {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(new ArrayList<String>());
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    assertNull(table.getKeyboardSelectedElement());
+
+    // Rows arriving, and going again, redraw the table without throwing.
+    table.setRowData(Arrays.asList("a"));
+    table.getPresenter().flush();
+    table.setRowData(new ArrayList<String>());
+    table.setRowCount(0);
+    table.getPresenter().flush();
+    assertNull(table.getKeyboardSelectedElement());
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that the cell parent stops being a tab stop when a cell selected
+   * while the override returned null later has an element for it to return.
+   */
+  public void testKeyboardSelectedElementOverrideClearsCellParent() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        NodeList<Element> buttons = td.getElementsByTagName("button");
+        return buttons.getLength() > 0 ? buttons.getItem(0) : null;
+      }
+    };
+    table.addColumn(new TextColumn<String>() {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(Arrays.asList("a", "b"));
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    // With no button yet, the cell parent is the tab stop.
+    Element cellParent = table.getRowElement(0).getCells().getItem(0).getFirstChildElement();
+    assertEquals(0, cellParent.getTabIndex());
+    assertTrue(cellParent.hasAttribute("tabindex"));
+
+    // The cell gains a button, then loses keyboard selection.
+    cellParent.setInnerHTML("<button tabindex=\"-1\">a</button>");
+    table.setKeyboardSelectedRow(1, false);
+    table.getPresenter().flush();
+    assertFalse(cellParent.hasAttribute("tabindex"));
+    assertEquals(-1, cellParent.getFirstChildElement().getTabIndex());
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
    * Test that an override may return null for a cell with nothing to select,
    * and that selecting such a cell still leaves the table a tab stop.
    */
