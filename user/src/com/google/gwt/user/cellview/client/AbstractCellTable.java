@@ -2196,7 +2196,8 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
 
   @Override
   protected boolean resetFocusOnCell() {
-    Element elem = getKeyboardSelectedElement();
+    // The cell's parent, which need not be the element that takes focus.
+    Element elem = getCellParent(getKeyboardSelectedTableCellElement());
     if (elem == null) {
       // There is no selected element.
       return false;
@@ -2252,6 +2253,10 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
 
       // Mark as focusable.
       final Element focusable = getKeyboardSelectedElement(td);
+      if (focusable == null) {
+        // An override found nothing in this cell to select.
+        continue;
+      }
       setFocusable(focusable, selected && isKeyboardSelected);
 
       // Move focus to the cell.
@@ -2484,13 +2489,24 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
    * A subclass can override this to return an element its cell rendered, such
    * as a button, so that keyboard focus lands on the control itself. This is
    * also called for cells losing keyboard selection, to remove the tab stop
-   * through {@link #setFocusable(Element, boolean)}.
+   * through {@link #setFocusable(Element, boolean)}. The table's keyboard
+   * handling is unchanged: the default handler still consumes the space key,
+   * so a table that focuses a control has to let that key reach it.
    * </p>
    *
    * @param td the table cell, which may be null
    * @return the keyboard selected element, or null if there is none
    */
   protected Element getKeyboardSelectedElement(TableCellElement td) {
+    return getCellParent(td);
+  }
+
+  /**
+   * Get the element a table cell's {@link Cell} is rendered into.
+   *
+   * @return the cell parent, or null if the table cell is null
+   */
+  private Element getCellParent(TableCellElement td) {
     if (td == null) {
       return null;
     }

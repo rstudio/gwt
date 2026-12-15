@@ -1202,6 +1202,11 @@ public abstract class AbstractHasData<T> extends Composite implements HasData<T>
       elem.setTabIndex(-1);
       elem.removeAttribute("tabIndex");
       elem.removeAttribute("accessKey");
+      // An element that is a tab stop natively, such as a button, is one
+      // again without the attribute.
+      if (elem.getTabIndex() >= 0) {
+        elem.setTabIndex(-1);
+      }
     }
   }
 
