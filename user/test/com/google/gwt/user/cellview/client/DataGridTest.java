@@ -15,6 +15,7 @@
  */
 package com.google.gwt.user.cellview.client;
 
+import com.google.gwt.cell.client.AbstractCell;
 import com.google.gwt.cell.client.TextCell;
 import com.google.gwt.core.client.GWT;
 import com.google.gwt.dom.builder.shared.TableRowBuilder;
@@ -24,6 +25,7 @@ import com.google.gwt.dom.client.TableCellElement;
 import com.google.gwt.dom.client.TableElement;
 import com.google.gwt.dom.client.TableRowElement;
 import com.google.gwt.dom.client.TableSectionElement;
+import com.google.gwt.safehtml.shared.SafeHtmlBuilder;
 import com.google.gwt.user.cellview.client.DataGrid.Resources;
 import com.google.gwt.user.client.ui.Label;
 import com.google.gwt.user.client.ui.RootPanel;
@@ -315,6 +317,221 @@ public class DataGridTest extends AbstractCellTableTestBase<DataGrid<String>> {
     table.getPresenter().flush();
     assertTrue(empty.isAttached());
     assertMessageRoles(table, empty);
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that a table can direct keyboard selection to an element its cell
+   * rendered, in place of the div the default table builder wraps cells in.
+   */
+  public void testKeyboardSelectedElementOverride() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        NodeList<Element> buttons = td.getElementsByTagName("button");
+        return buttons.getLength() > 0 ? buttons.getItem(0) : super.getKeyboardSelectedElement(td);
+      }
+    };
+    table.addColumn(new Column<String, String>(new AbstractCell<String>() {
+      @Override
+      public void render(Context context, String value, SafeHtmlBuilder sb) {
+        sb.appendHtmlConstant("<button tabindex=\"-1\">").appendEscaped(value).appendHtmlConstant(
+            "</button>");
+      }
+    }) {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.addColumn(new TextColumn<String>() {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(Arrays.asList("a", "b", "c"));
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    // The first row is keyboard selected by default.
+    TableCellElement first = table.getRowElement(0).getCells().getItem(0);
+    Element firstButton = first.getElementsByTagName("button").getItem(0);
+    assertEquals(0, firstButton.getTabIndex());
+    assertFalse(first.getFirstChildElement().hasAttribute("tabindex"));
+    assertSame(firstButton, table.getKeyboardSelectedElement());
+
+    // Moving the selection moves the tab stop to the new row's button.
+    table.setKeyboardSelectedRow(1, false);
+    table.getPresenter().flush();
+    TableCellElement second = table.getRowElement(1).getCells().getItem(0);
+    Element secondButton = second.getElementsByTagName("button").getItem(0);
+    assertEquals(0, secondButton.getTabIndex());
+    assertFalse(second.getFirstChildElement().hasAttribute("tabindex"));
+    assertSame(secondButton, table.getKeyboardSelectedElement());
+
+    // The button left behind is not a tab stop again.
+    assertEquals(-1, firstButton.getTabIndex());
+
+    // A cell without a button keeps the default element.
+    table.setKeyboardSelectedColumn(1, false);
+    table.getPresenter().flush();
+    TableCellElement text = table.getRowElement(1).getCells().getItem(1);
+    assertSame(text.getFirstChildElement(), table.getKeyboardSelectedElement());
+    assertEquals(0, text.getFirstChildElement().getTabIndex());
+    assertEquals(-1, secondButton.getTabIndex());
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that a cell still gets its resetFocus call, with its own parent
+   * element, when keyboard selection is directed at an element inside it.
+   */
+  public void testKeyboardSelectedElementOverrideResetsFocusOnCell() {
+    final Element[] resetParent = new Element[1];
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        return td.getElementsByTagName("button").getItem(0);
+      }
+    };
+    table.addColumn(new Column<String, String>(new AbstractCell<String>() {
+      @Override
+      public void render(Context context, String value, SafeHtmlBuilder sb) {
+        sb.appendHtmlConstant("<button tabindex=\"-1\">").appendEscaped(value).appendHtmlConstant(
+            "</button>");
+      }
+
+      @Override
+      public boolean resetFocus(Context context, Element parent, String value) {
+        resetParent[0] = parent;
+        return false;
+      }
+    }) {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(Arrays.asList("a", "b"));
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    table.resetFocusOnCell();
+    TableCellElement td = table.getRowElement(0).getCells().getItem(0);
+    assertSame(td.getFirstChildElement(), resetParent[0]);
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that the override is not asked about a cell when there is none: an
+   * empty table has no keyboard selected cell.
+   */
+  public void testKeyboardSelectedElementOverrideWithNoRows() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        return td.getElementsByTagName("button").getItem(0);
+      }
+    };
+    table.addColumn(new TextColumn<String>() {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(new ArrayList<String>());
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    assertNull(table.getKeyboardSelectedElement());
+
+    // Rows arriving, and going again, redraw the table without throwing.
+    table.setRowData(Arrays.asList("a"));
+    table.getPresenter().flush();
+    table.setRowData(new ArrayList<String>());
+    table.setRowCount(0);
+    table.getPresenter().flush();
+    assertNull(table.getKeyboardSelectedElement());
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that the cell parent stops being a tab stop when a cell selected
+   * while the override returned null later has an element for it to return.
+   */
+  public void testKeyboardSelectedElementOverrideClearsCellParent() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        NodeList<Element> buttons = td.getElementsByTagName("button");
+        return buttons.getLength() > 0 ? buttons.getItem(0) : null;
+      }
+    };
+    table.addColumn(new TextColumn<String>() {
+      @Override
+      public String getValue(String object) {
+        return object;
+      }
+    });
+    table.setRowData(Arrays.asList("a", "b"));
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    // With no button yet, the cell parent is the tab stop.
+    Element cellParent = table.getRowElement(0).getCells().getItem(0).getFirstChildElement();
+    assertEquals(0, cellParent.getTabIndex());
+    assertTrue(cellParent.hasAttribute("tabindex"));
+
+    // The cell gains a button, then loses keyboard selection.
+    cellParent.setInnerHTML("<button tabindex=\"-1\">a</button>");
+    table.setKeyboardSelectedRow(1, false);
+    table.getPresenter().flush();
+    assertFalse(cellParent.hasAttribute("tabindex"));
+    assertEquals(-1, cellParent.getFirstChildElement().getTabIndex());
+
+    RootPanel.get().remove(table);
+  }
+
+  /**
+   * Test that an override may return null for a cell with nothing to select,
+   * and that selecting such a cell still leaves the table a tab stop.
+   */
+  public void testKeyboardSelectedElementOverrideReturnsNull() {
+    DataGrid<String> table = new DataGrid<String>() {
+      @Override
+      protected Element getKeyboardSelectedElement(TableCellElement td) {
+        return td != null && td.getCellIndex() == 0 ? super.getKeyboardSelectedElement(td) : null;
+      }
+    };
+    for (int i = 0; i < 2; i++) {
+      table.addColumn(new TextColumn<String>() {
+        @Override
+        public String getValue(String object) {
+          return object;
+        }
+      });
+    }
+    table.setRowData(Arrays.asList("a", "b"));
+    RootPanel.get().add(table);
+    table.getPresenter().flush();
+
+    table.setKeyboardSelectedRow(1, false);
+    table.getPresenter().flush();
+    TableCellElement td = table.getRowElement(1).getCells().getItem(0);
+    assertEquals(0, td.getFirstChildElement().getTabIndex());
+    Element other = table.getRowElement(1).getCells().getItem(1).getFirstChildElement();
+    assertFalse(other.hasAttribute("tabindex"));
+
+    table.setKeyboardSelectedColumn(1, false);
+    table.getPresenter().flush();
+    assertEquals(0, other.getTabIndex());
+    assertSame(other, table.getKeyboardSelectedElement());
+    assertFalse(td.getFirstChildElement().hasAttribute("tabindex"));
 
     RootPanel.get().remove(table);
   }

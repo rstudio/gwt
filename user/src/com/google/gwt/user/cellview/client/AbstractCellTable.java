@@ -1745,7 +1745,13 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
 
   @Override
   protected Element getKeyboardSelectedElement() {
-    return getKeyboardSelectedElement(getKeyboardSelectedTableCellElement());
+    TableCellElement td = getKeyboardSelectedTableCellElement();
+    if (td == null) {
+      // An empty table, or one with keyboard selection disabled, has none.
+      return null;
+    }
+    Element elem = getKeyboardSelectedElement(td);
+    return elem == null ? getCellParent(td) : elem;
   }
 
   /**
@@ -2196,7 +2202,8 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
 
   @Override
   protected boolean resetFocusOnCell() {
-    Element elem = getKeyboardSelectedElement();
+    // The cell's parent, which need not be the element that takes focus.
+    Element elem = getCellParent(getKeyboardSelectedTableCellElement());
     if (elem == null) {
       // There is no selected element.
       return false;
@@ -2251,8 +2258,22 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
       setStyleName(td, cellStyle, updatedSelection && selected && isKeyboardSelected);
 
       // Mark as focusable.
-      final Element focusable = getKeyboardSelectedElement(td);
+      // An override that finds nothing in the cell to select leaves the cell
+      // parent as the tab stop, so that the table always has one.
+      Element cellParent = getCellParent(td);
+      Element overridden = getKeyboardSelectedElement(td);
+      final Element focusable = overridden == null ? cellParent : overridden;
       setFocusable(focusable, selected && isKeyboardSelected);
+      if (focusable != cellParent) {
+        // The cell parent was the tab stop if the override returned null when
+        // this cell was selected, before the cell rendered what it returns now.
+        setFocusable(cellParent, false);
+        if (!(selected && isKeyboardSelected)) {
+          // An element a subclass chose may be a tab stop natively, such as a
+          // button, and would be one again with its tabindex removed.
+          focusable.setTabIndex(-1);
+        }
+      }
 
       // Move focus to the cell.
       if (selected && stealFocus && !cellIsEditing && isKeyboardSelected) {
@@ -2476,11 +2497,42 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
   }
 
   /**
-   * Get the keyboard selected element from the selected table cell.
-   * 
-   * @return the keyboard selected element, or null if there is none
+   * Get the keyboard selected element from the selected table cell: the
+   * element that is the table's tab stop and takes focus while the cell is
+   * keyboard selected.
+   *
+   * <p>
+   * A subclass can override this to return an element its cell rendered, such
+   * as a button, so that keyboard focus lands on the control itself. This is
+   * also called for cells losing keyboard selection, to remove the tab stop
+   * through {@link #setFocusable(Element, boolean)}. The table's keyboard
+   * handling is unchanged: the default handler still consumes the space key,
+   * so a table that focuses a control has to let that key reach it.
+   * </p>
+   *
+   * <p>
+   * The tab stop is set on the returned element when the table redraws rows
+   * or its keyboard selection changes, and not when a cell alone is
+   * re-rendered. A cell that replaces its contents, as
+   * {@link com.google.gwt.cell.client.AbstractCell#setValue} does, replaces
+   * the element and leaves the table without a tab stop until the next such
+   * redraw or change, so an overriding table should not use such cells.
+   * </p>
+   *
+   * @param td the table cell, never null
+   * @return the keyboard selected element, or null to use the element the
+   *         cell is rendered into
    */
-  private Element getKeyboardSelectedElement(TableCellElement td) {
+  protected Element getKeyboardSelectedElement(TableCellElement td) {
+    return getCellParent(td);
+  }
+
+  /**
+   * Get the element a table cell's {@link Cell} is rendered into.
+   *
+   * @return the cell parent, or null if the table cell is null
+   */
+  private Element getCellParent(TableCellElement td) {
     if (td == null) {
       return null;
     }
