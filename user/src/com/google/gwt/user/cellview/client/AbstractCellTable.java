@@ -2476,11 +2476,21 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
   }
 
   /**
-   * Get the keyboard selected element from the selected table cell.
-   * 
+   * Get the keyboard selected element from the selected table cell: the
+   * element that is the table's tab stop and takes focus while the cell is
+   * keyboard selected.
+   *
+   * <p>
+   * A subclass can override this to return an element its cell rendered, such
+   * as a button, so that keyboard focus lands on the control itself. This is
+   * also called for cells losing keyboard selection, to remove the tab stop
+   * through {@link #setFocusable(Element, boolean)}.
+   * </p>
+   *
+   * @param td the table cell, which may be null
    * @return the keyboard selected element, or null if there is none
    */
-  private Element getKeyboardSelectedElement(TableCellElement td) {
+  protected Element getKeyboardSelectedElement(TableCellElement td) {
     if (td == null) {
       return null;
     }
