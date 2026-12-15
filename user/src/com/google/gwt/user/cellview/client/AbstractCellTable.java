@@ -2511,11 +2511,12 @@ public abstract class AbstractCellTable<T> extends AbstractHasData<T> {
    * </p>
    *
    * <p>
-   * The tab stop is set on the returned element when its row is rendered or
-   * keyboard selected, and not again when the cell alone is re-rendered. A
-   * cell that replaces its contents, as {@link Cell#setValue} does, replaces
-   * the element and leaves the table without a tab stop until its keyboard
-   * selection next changes, so an overriding table should not use such cells.
+   * The tab stop is set on the returned element when the table redraws rows
+   * or its keyboard selection changes, and not when a cell alone is
+   * re-rendered. A cell that replaces its contents, as
+   * {@link com.google.gwt.cell.client.AbstractCell#setValue} does, replaces
+   * the element and leaves the table without a tab stop until the next such
+   * redraw or change, so an overriding table should not use such cells.
    * </p>
    *
    * @param td the table cell, never null
