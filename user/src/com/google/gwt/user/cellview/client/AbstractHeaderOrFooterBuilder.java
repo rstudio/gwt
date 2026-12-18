@@ -312,10 +312,12 @@ public abstract class AbstractHeaderOrFooterBuilder<T> implements HeaderBuilder<
       boolean posRight =
           LocaleInfo.getCurrentLocale().isRTL() ? isSortIconStartOfLine : !isSortIconStartOfLine;
 
-      // Create an outer container to hold the icon and the header.
+      // Create an outer container to hold the icon and the header. These
+      // layout divs are presentational: Chromium exposes positioned divs as
+      // groups, which VoiceOver announces after the header's name.
       int iconWidth = isSortAscending ? sortAscIconWidth : sortDescIconWidth;
       int halfHeight = isSortAscending ? sortAscIconHalfHeight : sortDescIconHalfHeight;
-      DivBuilder outerDiv = out.startDiv();
+      DivBuilder outerDiv = out.startDiv().attribute("role", "presentation");
       StylesBuilder style =
           outerDiv.style().position(Position.RELATIVE).trustedProperty("zoom", "1");
       if (posRight) {
@@ -326,7 +328,7 @@ public abstract class AbstractHeaderOrFooterBuilder<T> implements HeaderBuilder<
       style.endStyle();
 
       // Add the icon.
-      DivBuilder imageHolder = outerDiv.startDiv();
+      DivBuilder imageHolder = outerDiv.startDiv().attribute("role", "presentation");
       style =
           outerDiv.style().position(Position.ABSOLUTE).top(50.0, Unit.PCT).lineHeight(0.0, Unit.PX)
               .marginTop(-halfHeight, Unit.PX);
@@ -341,7 +343,7 @@ public abstract class AbstractHeaderOrFooterBuilder<T> implements HeaderBuilder<
       imageHolder.endDiv();
 
       // Create the header wrapper.
-      headerContainer = outerDiv.startDiv();
+      headerContainer = outerDiv.startDiv().attribute("role", "presentation");
     }
 
     // Build the header.
