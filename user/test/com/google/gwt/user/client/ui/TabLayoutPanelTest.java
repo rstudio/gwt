@@ -15,7 +15,11 @@
  */
 package com.google.gwt.user.client.ui;
 
+import com.google.gwt.dom.client.Document;
+import com.google.gwt.dom.client.Element;
+import com.google.gwt.dom.client.NativeEvent;
 import com.google.gwt.dom.client.Style.Unit;
+import com.google.gwt.event.dom.client.KeyCodes;
 import com.google.gwt.event.logical.shared.BeforeSelectionEvent;
 import com.google.gwt.event.logical.shared.BeforeSelectionHandler;
 import com.google.gwt.event.logical.shared.SelectionEvent;
@@ -526,4 +530,300 @@ public class TabLayoutPanelTest extends GWTTestCase {
     panel.forceLayout();
     assertEquals(1,called.size());
   }
+
+  /**
+   * By default an arrow key selects the tab it moves to, and Enter does nothing.
+   */
+  public void testArrowsActivateByDefault() {
+    TabLayoutPanel p = createAttachedPanel(false);
+    p.focusTab(0);
+
+    keyDown(p, 0, KeyCodes.KEY_RIGHT);
+    assertEquals(1, p.getSelectedIndex());
+    assertEquals(1, p.getFocusedTabIndex());
+
+    p.focusTab(2);
+    keyDown(p, 2, KeyCodes.KEY_ENTER);
+    keyUp(p, 2, KeyCodes.KEY_ENTER);
+    assertEquals(1, p.getSelectedIndex());
+  }
+
+  public void testManualArrowsOnlyMoveFocus() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    TestSelectionHandler handler = new TestSelectionHandler();
+    p.addBeforeSelectionHandler(handler);
+    p.addSelectionHandler(handler);
+    p.focusTab(0);
+
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 1);
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 2);
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 0);
+    assertKeyMovesFocus(p, KeyCodes.KEY_LEFT, 2);
+    assertKeyMovesFocus(p, KeyCodes.KEY_HOME, 0);
+    assertKeyMovesFocus(p, KeyCodes.KEY_END, 2);
+
+    assertEquals(0, p.getSelectedIndex());
+    handler.assertOnBeforeSelectionFired(false);
+    handler.assertOnSelectionFired(false);
+  }
+
+  public void testManualEnterAndSpaceActivateOnRelease() {
+    TabLayoutPanel p = createAttachedPanel(true);
+
+    p.focusTab(1);
+    assertTrue(keyDown(p, 1, KeyCodes.KEY_ENTER));
+    assertEquals(0, p.getSelectedIndex());
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(1, p.getSelectedIndex());
+
+    p.focusTab(2);
+    assertTrue(keyDown(p, 2, KeyCodes.KEY_SPACE));
+    assertEquals(1, p.getSelectedIndex());
+    keyUp(p, 2, KeyCodes.KEY_SPACE);
+    assertEquals(2, p.getSelectedIndex());
+  }
+
+  /**
+   * A key pressed somewhere else must not activate the tab it is released on.
+   */
+  public void testManualIgnoresReleaseWithoutPress() {
+    TabLayoutPanel p = createAttachedPanel(true);
+
+    p.focusTab(1);
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(0, p.getSelectedIndex());
+
+    p.focusTab(0);
+    keyDown(p, 0, KeyCodes.KEY_ENTER);
+    p.focusTab(1);
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(0, p.getSelectedIndex());
+
+    // Leaving a tab forgets the key that was pressed on it.
+    keyDown(p, 1, KeyCodes.KEY_ENTER);
+    p.focusTab(2);
+    p.focusTab(1);
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(0, p.getSelectedIndex());
+  }
+
+  /**
+   * Releasing a key that was held before focus reached the tab must not count
+   * as releasing the one pressed there.
+   */
+  public void testManualIgnoresReleaseOfAnotherKey() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(1);
+    keyDown(p, 1, KeyCodes.KEY_ENTER);
+
+    keyUp(p, 1, KeyCodes.KEY_SPACE);
+    assertEquals(0, p.getSelectedIndex());
+
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(1, p.getSelectedIndex());
+  }
+
+  /**
+   * A key already held when focus reaches a tab only sends repeating events.
+   */
+  public void testManualIgnoresRepeatedPress() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(1);
+
+    NativeEvent event = createKeyDown(KeyCodes.KEY_ENTER);
+    setRepeat(event);
+    p.getTabElement(1).dispatchEvent(event);
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(0, p.getSelectedIndex());
+  }
+
+  public void testManualIgnoresModifiedKeys() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    Document doc = Document.get();
+    int right = KeyCodes.KEY_RIGHT;
+    int enter = KeyCodes.KEY_ENTER;
+
+    p.focusTab(0);
+    NativeEvent[] rights = {
+        doc.createKeyDownEvent(true, false, false, false, right),
+        doc.createKeyDownEvent(false, true, false, false, right),
+        doc.createKeyDownEvent(false, false, true, false, right),
+        doc.createKeyDownEvent(false, false, false, true, right)};
+    for (NativeEvent event : rights) {
+      p.getTabElement(0).dispatchEvent(event);
+      assertEquals(0, p.getFocusedTabIndex());
+    }
+
+    p.focusTab(1);
+    NativeEvent[] enters = {
+        doc.createKeyDownEvent(true, false, false, false, enter),
+        doc.createKeyDownEvent(false, true, false, false, enter),
+        doc.createKeyDownEvent(false, false, true, false, enter),
+        doc.createKeyDownEvent(false, false, false, true, enter)};
+    for (NativeEvent event : enters) {
+      p.getTabElement(1).dispatchEvent(event);
+      keyUp(p, 1, enter);
+      assertEquals(0, p.getSelectedIndex());
+    }
+  }
+
+  /**
+   * Dragging a tab moves its element but not its index.
+   */
+  public void testManualFollowsDisplayedOrder() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    Element first = p.getTabElement(0);
+    first.getParentElement().insertAfter(first, p.getTabElement(1));
+
+    p.focusTab(1);
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 0);
+    assertKeyMovesFocus(p, KeyCodes.KEY_HOME, 1);
+    assertKeyMovesFocus(p, KeyCodes.KEY_END, 2);
+
+    assertEquals(0, p.getAdjacentTabIndex(1));
+    assertEquals(2, p.getAdjacentTabIndex(0));
+    assertEquals(0, p.getAdjacentTabIndex(2));
+  }
+
+  public void testManualSkipsHiddenTabs() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    UIObject.setVisible(p.getTabElement(1), false);
+
+    p.focusTab(0);
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 2);
+    assertKeyMovesFocus(p, KeyCodes.KEY_LEFT, 0);
+    assertEquals(2, p.getAdjacentTabIndex(0));
+    assertEquals(0, p.getAdjacentTabIndex(2));
+    // A hidden tab still has neighbors, such as when it is about to be removed.
+    assertEquals(2, p.getAdjacentTabIndex(1));
+
+    UIObject.setVisible(p.getTabElement(1), true);
+    UIObject.setVisible(p.getTabElement(2), false);
+    assertKeyMovesFocus(p, KeyCodes.KEY_END, 1);
+    UIObject.setVisible(p.getTabElement(0), false);
+    assertKeyMovesFocus(p, KeyCodes.KEY_HOME, 1);
+  }
+
+  /**
+   * There is no tab to make the tab stop, which must not be an error.
+   */
+  public void testManualAllTabsHiddenWithoutSelection() {
+    TabLayoutPanel p = new TabLayoutPanel(2, Unit.EM);
+    p.setManualActivation(true);
+    p.addBeforeSelectionHandler(new BeforeSelectionHandler<Integer>() {
+      @Override
+      public void onBeforeSelection(BeforeSelectionEvent<Integer> event) {
+        event.cancel();
+      }
+    });
+    p.add(new Label("content"), "tab");
+    assertEquals(-1, p.getSelectedIndex());
+    UIObject.setVisible(p.getTabElement(0), false);
+
+    RootPanel.get().add(p);
+    assertOnlyTabStop(p, -1);
+  }
+
+  public void testAdjacentTabIndexOfOnlyTab() {
+    TabLayoutPanel p = new TabLayoutPanel(2, Unit.EM);
+    p.add(new Label("content"), "tab");
+    assertEquals(-1, p.getAdjacentTabIndex(0));
+  }
+
+  public void testManualTabStop() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    assertOnlyTabStop(p, 0);
+
+    p.focusTab(2);
+    assertOnlyTabStop(p, 2);
+
+    p.getTabElement(2).blur();
+    assertEquals(-1, p.getFocusedTabIndex());
+    assertOnlyTabStop(p, 0);
+
+    p.getTabElement(2).focus();
+    assertOnlyTabStop(p, 2);
+  }
+
+  /**
+   * A panel that is removed while one of its tabs has focus gets no blur event.
+   */
+  public void testManualTabStopAfterReattach() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(2);
+    RootPanel.get().remove(p);
+    // Browsers drop focus from a removed element, but HtmlUnit doesn't.
+    p.getTabElement(2).blur();
+    RootPanel.get().add(p);
+
+    assertOnlyTabStop(p, 0);
+  }
+
+  public void testManualTabStopAfterSelectionWithoutFocus() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.selectTab(1);
+    assertOnlyTabStop(p, 1);
+  }
+
+  public void testManualTabStopAfterSelectionAndRemove() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(2);
+    p.selectTab(1);
+    assertOnlyTabStop(p, 2);
+
+    p.remove(2);
+    assertOnlyTabStop(p, 1);
+  }
+
+  /**
+   * Creates a panel in the page with tabs a, b and c, the first one selected.
+   */
+  private TabLayoutPanel createAttachedPanel(boolean manualActivation) {
+    TabLayoutPanel p = new TabLayoutPanel(2, Unit.EM);
+    p.setManualActivation(manualActivation);
+    RootPanel.get().add(p);
+    p.add(new Label("content a"), "a");
+    p.add(new Label("content b"), "b");
+    p.add(new Label("content c"), "c");
+    return p;
+  }
+
+  private void assertKeyMovesFocus(TabLayoutPanel p, int keyCode, int expected) {
+    assertTrue(keyDown(p, p.getFocusedTabIndex(), keyCode));
+    assertEquals(expected, p.getFocusedTabIndex());
+  }
+
+  private void assertOnlyTabStop(TabLayoutPanel p, int expected) {
+    for (int i = 0; i < p.getWidgetCount(); i++) {
+      assertEquals("tab " + i, i == expected ? 0 : -1, p.getTabElement(i).getTabIndex());
+    }
+  }
+
+  private NativeEvent createKeyDown(int keyCode) {
+    return Document.get().createKeyDownEvent(false, false, false, false, keyCode);
+  }
+
+  /**
+   * Presses a key on a tab.
+   *
+   * @return whether the tab prevented the key's default action
+   */
+  private boolean keyDown(TabLayoutPanel p, int index, int keyCode) {
+    NativeEvent event = createKeyDown(keyCode);
+    p.getTabElement(index).dispatchEvent(event);
+    return isDefaultPrevented(event);
+  }
+
+  private void keyUp(TabLayoutPanel p, int index, int keyCode) {
+    p.getTabElement(index).dispatchEvent(
+        Document.get().createKeyUpEvent(false, false, false, false, keyCode));
+  }
+
+  private static native boolean isDefaultPrevented(NativeEvent event) /*-{
+    return !!event.defaultPrevented;
+  }-*/;
+
+  private static native void setRepeat(NativeEvent event) /*-{
+    Object.defineProperty(event, "repeat", { value: true });
+  }-*/;
 }
