@@ -285,8 +285,10 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   private boolean manualActivation;
 
   /**
-   * The tab an activation key was pressed on, until that key is released.
+   * The activation key being pressed and the tab it was pressed on, until that
+   * key is released.
    */
+  private int pressedKey;
   private Tab pressedTab;
 
   /**
@@ -903,6 +905,14 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     selectTab(index);
   }
 
+  @Override
+  protected void onAttach() {
+    super.onAttach();
+    // A panel detached while one of its tabs has focus gets no blur event.
+    pressedTab = null;
+    updateTabStop();
+  }
+
   private static native Element getActiveElement() /*-{
     return $doc.activeElement;
   }-*/;
@@ -1049,6 +1059,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     int keyCode = event.getNativeKeyCode();
     if (isActivationKey(keyCode)) {
       if (!isRepeating(event.getNativeEvent())) {
+        pressedKey = keyCode;
         pressedTab = tab;
       }
     } else {
@@ -1067,7 +1078,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
    * would then type into whatever receives it.
    */
   private void onManualKeyUp(Tab tab, KeyUpEvent event) {
-    if (pressedTab != tab || !isActivationKey(event.getNativeKeyCode())) {
+    if (pressedTab != tab || pressedKey != event.getNativeKeyCode()) {
       return;
     }
     pressedTab = null;

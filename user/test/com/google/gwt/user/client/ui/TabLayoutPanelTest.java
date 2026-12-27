@@ -608,6 +608,22 @@ public class TabLayoutPanelTest extends GWTTestCase {
   }
 
   /**
+   * Releasing a key that was held before focus reached the tab must not count
+   * as releasing the one pressed there.
+   */
+  public void testManualIgnoresReleaseOfAnotherKey() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(1);
+    keyDown(p, 1, KeyCodes.KEY_ENTER);
+
+    keyUp(p, 1, KeyCodes.KEY_SPACE);
+    assertEquals(0, p.getSelectedIndex());
+
+    keyUp(p, 1, KeyCodes.KEY_ENTER);
+    assertEquals(1, p.getSelectedIndex());
+  }
+
+  /**
    * A key already held when focus reaches a tab only sends repeating events.
    */
   public void testManualIgnoresRepeatedPress() {
@@ -688,6 +704,20 @@ public class TabLayoutPanelTest extends GWTTestCase {
 
     p.getTabElement(2).focus();
     assertOnlyTabStop(p, 2);
+  }
+
+  /**
+   * A panel that is removed while one of its tabs has focus gets no blur event.
+   */
+  public void testManualTabStopAfterReattach() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    p.focusTab(2);
+    RootPanel.get().remove(p);
+    // Browsers drop focus from a removed element, but HtmlUnit doesn't.
+    p.getTabElement(2).blur();
+    RootPanel.get().add(p);
+
+    assertOnlyTabStop(p, 0);
   }
 
   public void testManualTabStopAfterSelectionWithoutFocus() {
