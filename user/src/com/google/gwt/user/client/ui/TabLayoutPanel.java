@@ -20,15 +20,22 @@ import com.google.gwt.aria.client.Roles;
 import com.google.gwt.aria.client.SelectedValue;
 import com.google.gwt.dom.client.Document;
 import com.google.gwt.dom.client.Element;
+import com.google.gwt.dom.client.NativeEvent;
 import com.google.gwt.dom.client.Style.Unit;
+import com.google.gwt.event.dom.client.BlurEvent;
+import com.google.gwt.event.dom.client.BlurHandler;
 import com.google.gwt.event.dom.client.ClickEvent;
 import com.google.gwt.event.dom.client.ClickHandler;
 import com.google.gwt.event.dom.client.ContextMenuEvent;
 import com.google.gwt.event.dom.client.ContextMenuHandler;
+import com.google.gwt.event.dom.client.FocusEvent;
+import com.google.gwt.event.dom.client.FocusHandler;
 import com.google.gwt.event.dom.client.HasContextMenuHandlers;
 import com.google.gwt.event.dom.client.KeyCodes;
 import com.google.gwt.event.dom.client.KeyDownEvent;
 import com.google.gwt.event.dom.client.KeyDownHandler;
+import com.google.gwt.event.dom.client.KeyUpEvent;
+import com.google.gwt.event.dom.client.KeyUpHandler;
 import com.google.gwt.event.logical.shared.BeforeSelectionEvent;
 import com.google.gwt.event.logical.shared.BeforeSelectionHandler;
 import com.google.gwt.event.logical.shared.HasBeforeSelectionHandlers;
@@ -46,6 +53,7 @@ import com.google.gwt.user.client.DOM;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 
 /**
  * A panel that represents a tabbed set of pages, each of which contains another
@@ -71,6 +79,13 @@ import java.util.Iterator;
  * <dt>.gwt-TabLayoutPanel .gwt-TabLayoutPanelContent
  * <dd>applied to all child content widgets
  * </dl>
+ *
+ * <h3>Keyboard Use</h3>
+ * <p>
+ * By default, Left, Right, Home and End select the tab they move to. With
+ * {@link #setManualActivation(boolean) manual activation} they only move focus,
+ * and Enter or Space selects the focused tab.
+ * </p>
  *
  * <p>
  * <h3>Example</h3>
@@ -136,6 +151,18 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     public HandlerRegistration addKeyDownHandler(KeyDownHandler handler)
     {
       return addDomHandler(handler, KeyDownEvent.getType());
+    }
+
+    public HandlerRegistration addKeyUpHandler(KeyUpHandler handler) {
+      return addDomHandler(handler, KeyUpEvent.getType());
+    }
+
+    public HandlerRegistration addFocusHandler(FocusHandler handler) {
+      return addDomHandler(handler, FocusEvent.getType());
+    }
+
+    public HandlerRegistration addBlurHandler(BlurHandler handler) {
+      return addDomHandler(handler, BlurEvent.getType());
     }
 
     @Override
@@ -255,6 +282,12 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   private final FlowPanel tabBar = new FlowPanel();
   private final ArrayList<Tab> tabs = new ArrayList<Tab>();
   private int selectedIndex = -1;
+  private boolean manualActivation;
+
+  /**
+   * The tab an activation key was pressed on, until that key is released.
+   */
+  private Tab pressedTab;
 
   /**
    * Creates an empty tab panel.
@@ -396,6 +429,17 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     deckPanel.animate(duration, callback);
   }
 
+  /**
+   * Moves focus to a tab without selecting it. With manual activation, keys that
+   * move focus go through this method.
+   *
+   * @param index the index of the tab to focus
+   */
+  public void focusTab(int index) {
+    checkIndex(index);
+    tabs.get(index).setFocus();
+  }
+
   public void clear() {
     Iterator<Widget> it = iterator();
     while (it.hasNext()) {
@@ -409,6 +453,24 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   }
 
   /**
+   * Gets the neighbor of a tab, in the order the tabs are displayed. That differs
+   * from their indexes if tab elements have been moved.
+   *
+   * @param index the index of the tab whose neighbor is wanted
+   * @return the index of the next tab, else of the previous one, or
+   *         <code>-1</code> if there are no other tabs
+   */
+  public int getAdjacentTabIndex(int index) {
+    checkIndex(index);
+    List<Integer> order = getDisplayedOrder();
+    int position = order.indexOf(index);
+    if (position + 1 < order.size()) {
+      return order.get(position + 1);
+    }
+    return position > 0 ? order.get(position - 1) : -1;
+  }
+
+  /**
    * Get the duration of the animated transition between tabs.
    * 
    * @return the duration in milliseconds
@@ -418,12 +480,32 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   }
 
   /**
+   * Gets the index of the tab that has focus.
+   *
+   * @return the focused index, or <code>-1</code> if no tab has focus.
+   */
+  public int getFocusedTabIndex() {
+    return indexOfTabElement(getActiveElement());
+  }
+
+  /**
    * Gets the index of the currently-selected tab.
    *
    * @return the selected index, or <code>-1</code> if none is selected.
    */
   public int getSelectedIndex() {
     return selectedIndex;
+  }
+
+  /**
+   * Gets the element that has the <code>tab</code> role.
+   *
+   * @param index the index of the tab to be retrieved
+   * @return the tab's element
+   */
+  public Element getTabElement(int index) {
+    checkIndex(index);
+    return tabs.get(index).getElement();
   }
 
   /**
@@ -602,6 +684,16 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     return deckPanel.isAnimationVertical();
   }
 
+  /**
+   * Check whether arrow keys only move focus, leaving selection to Enter and
+   * Space. Defaults to false.
+   *
+   * @return true if tabs are activated manually
+   */
+  public boolean isManualActivation() {
+    return manualActivation;
+  }
+
   public Iterator<Widget> iterator() {
     return deckPanel.iterator();
   }
@@ -631,6 +723,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
       // to be adjusted.
       --selectedIndex;
     }
+    updateTabStop();
     return true;
   }
 
@@ -682,6 +775,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     deckPanel.showWidget(index);
     tabs.get(index).setSelected(true);
     selectedIndex = index;
+    updateTabStop();
 
     // Fire the selection event.
     if (fireEvents) {
@@ -741,6 +835,17 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   }
 
   /**
+   * Set whether arrow keys, Home and End only move focus along the tabs, in the
+   * order they are displayed, leaving selection to Enter and Space. Call this
+   * before adding tabs.
+   *
+   * @param manual true to only move focus, false to also select the focused tab
+   */
+  public void setManualActivation(boolean manual) {
+    manualActivation = manual;
+  }
+
+  /**
    * Sets a tab's HTML contents.
    *
    * Use care when setting an object's HTML; it is an easy way to expose
@@ -788,6 +893,28 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     tabs.get(index).addContextMenuHandler(handler);
   }
 
+  /**
+   * Called when Enter or Space is released on a tab, with manual activation.
+   * Selects the tab by default.
+   *
+   * @param index the index of the tab to activate
+   */
+  protected void activateTab(int index) {
+    selectTab(index);
+  }
+
+  private static native Element getActiveElement() /*-{
+    return $doc.activeElement;
+  }-*/;
+
+  private static native boolean isRepeating(NativeEvent event) /*-{
+    return !!event.repeat;
+  }-*/;
+
+  private static boolean isActivationKey(int keyCode) {
+    return keyCode == KeyCodes.KEY_ENTER || keyCode == KeyCodes.KEY_SPACE;
+  }
+
   private void checkChild(Widget child) {
     assert getWidgetIndex(child) >= 0 : "Child is not a part of this panel";
   }
@@ -796,7 +923,49 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     assert (index >= 0) && (index < getWidgetCount()) : "Index out of bounds";
   }
 
-  private void insert(final Widget child, Tab tab, int beforeIndex) {
+  private int indexOfTabElement(Element element) {
+    for (int i = 0; i < tabs.size(); i++) {
+      if (tabs.get(i).getElement() == element) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Lists the indexes of the tabs as displayed. Moving a tab's element doesn't
+   * change its index, and can leave other elements among the tabs.
+   */
+  private List<Integer> getDisplayedOrder() {
+    List<Integer> order = new ArrayList<Integer>();
+    for (Element element = tabBar.getElement().getFirstChildElement(); element != null;
+        element = element.getNextSiblingElement()) {
+      int index = indexOfTabElement(element);
+      if (index != -1) {
+        order.add(index);
+      }
+    }
+    return order;
+  }
+
+  /**
+   * Makes one tab reachable with the Tab key: the focused one, else the selected
+   * one, else the first.
+   */
+  private void updateTabStop() {
+    if (!manualActivation || tabs.isEmpty()) {
+      return;
+    }
+    int stop = getFocusedTabIndex();
+    if (stop == -1) {
+      stop = selectedIndex == -1 ? getDisplayedOrder().get(0) : selectedIndex;
+    }
+    for (int i = 0; i < tabs.size(); i++) {
+      tabs.get(i).getElement().setTabIndex(i == stop ? 0 : -1);
+    }
+  }
+
+  private void insert(final Widget child, final Tab tab, int beforeIndex) {
     assert (beforeIndex >= 0) && (beforeIndex <= getWidgetCount()) : "beforeIndex out of bounds";
 
     // Check to see if the TabPanel already contains the Widget. If so,
@@ -821,6 +990,10 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     tab.addKeyDownHandler(new KeyDownHandler() {
       public void onKeyDown(KeyDownEvent event)
       {
+        if (manualActivation) {
+          onManualKeyDown(tab, event);
+          return;
+        }
         switch (event.getNativeKeyCode())
         {
         case KeyCodes.KEY_LEFT:
@@ -838,6 +1011,22 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
         }
       }
     });
+    tab.addKeyUpHandler(new KeyUpHandler() {
+      public void onKeyUp(KeyUpEvent event) {
+        onManualKeyUp(tab, event);
+      }
+    });
+    tab.addFocusHandler(new FocusHandler() {
+      public void onFocus(FocusEvent event) {
+        updateTabStop();
+      }
+    });
+    tab.addBlurHandler(new BlurHandler() {
+      public void onBlur(BlurEvent event) {
+        pressedTab = null;
+        updateTabStop();
+      }
+    });
     child.addStyleName(CONTENT_STYLE);
 
     if (selectedIndex == -1) {
@@ -846,6 +1035,66 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
       // If we inserted before the currently selected tab, its index has just
       // increased.
       selectedIndex++;
+    }
+    updateTabStop();
+  }
+
+  private void onManualKeyDown(Tab tab, KeyDownEvent event) {
+    // Keys pressed in a widget inside the tab belong to that widget.
+    int index = tabs.indexOf(tab);
+    if (event.isAnyModifierKeyDown() || index != getFocusedTabIndex()) {
+      return;
+    }
+
+    int keyCode = event.getNativeKeyCode();
+    if (isActivationKey(keyCode)) {
+      if (!isRepeating(event.getNativeEvent())) {
+        pressedTab = tab;
+      }
+    } else {
+      int target = getKeyTarget(index, keyCode);
+      if (target == -1) {
+        return;
+      }
+      focusTab(target);
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  /**
+   * Activates on release, because activating can move focus: a key still held
+   * would then type into whatever receives it.
+   */
+  private void onManualKeyUp(Tab tab, KeyUpEvent event) {
+    if (pressedTab != tab || !isActivationKey(event.getNativeKeyCode())) {
+      return;
+    }
+    pressedTab = null;
+    event.preventDefault();
+    event.stopPropagation();
+    activateTab(tabs.indexOf(tab));
+  }
+
+  /**
+   * Gets the index of the tab a key moves focus to from the given one, or
+   * <code>-1</code> if the key doesn't move focus.
+   */
+  private int getKeyTarget(int index, int keyCode) {
+    List<Integer> order = getDisplayedOrder();
+    int count = order.size();
+    int position = order.indexOf(index);
+    switch (keyCode) {
+      case KeyCodes.KEY_LEFT:
+        return order.get((position + count - 1) % count);
+      case KeyCodes.KEY_RIGHT:
+        return order.get((position + 1) % count);
+      case KeyCodes.KEY_HOME:
+        return order.get(0);
+      case KeyCodes.KEY_END:
+        return order.get(count - 1);
+      default:
+        return -1;
     }
   }
 
