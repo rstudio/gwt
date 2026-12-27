@@ -685,6 +685,45 @@ public class TabLayoutPanelTest extends GWTTestCase {
     assertEquals(0, p.getAdjacentTabIndex(2));
   }
 
+  public void testManualSkipsHiddenTabs() {
+    TabLayoutPanel p = createAttachedPanel(true);
+    UIObject.setVisible(p.getTabElement(1), false);
+
+    p.focusTab(0);
+    assertKeyMovesFocus(p, KeyCodes.KEY_RIGHT, 2);
+    assertKeyMovesFocus(p, KeyCodes.KEY_LEFT, 0);
+    assertEquals(2, p.getAdjacentTabIndex(0));
+    assertEquals(0, p.getAdjacentTabIndex(2));
+    // A hidden tab still has neighbors, such as when it is about to be removed.
+    assertEquals(2, p.getAdjacentTabIndex(1));
+
+    UIObject.setVisible(p.getTabElement(1), true);
+    UIObject.setVisible(p.getTabElement(2), false);
+    assertKeyMovesFocus(p, KeyCodes.KEY_END, 1);
+    UIObject.setVisible(p.getTabElement(0), false);
+    assertKeyMovesFocus(p, KeyCodes.KEY_HOME, 1);
+  }
+
+  /**
+   * There is no tab to make the tab stop, which must not be an error.
+   */
+  public void testManualAllTabsHiddenWithoutSelection() {
+    TabLayoutPanel p = new TabLayoutPanel(2, Unit.EM);
+    p.setManualActivation(true);
+    p.addBeforeSelectionHandler(new BeforeSelectionHandler<Integer>() {
+      @Override
+      public void onBeforeSelection(BeforeSelectionEvent<Integer> event) {
+        event.cancel();
+      }
+    });
+    p.add(new Label("content"), "tab");
+    assertEquals(-1, p.getSelectedIndex());
+    UIObject.setVisible(p.getTabElement(0), false);
+
+    RootPanel.get().add(p);
+    assertOnlyTabStop(p, -1);
+  }
+
   public void testAdjacentTabIndexOfOnlyTab() {
     TabLayoutPanel p = new TabLayoutPanel(2, Unit.EM);
     p.add(new Label("content"), "tab");

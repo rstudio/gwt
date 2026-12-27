@@ -456,15 +456,15 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
 
   /**
    * Gets the neighbor of a tab, in the order the tabs are displayed. That differs
-   * from their indexes if tab elements have been moved.
+   * from their indexes if tab elements have been moved. Hidden tabs are skipped.
    *
    * @param index the index of the tab whose neighbor is wanted
    * @return the index of the next tab, else of the previous one, or
-   *         <code>-1</code> if there are no other tabs
+   *         <code>-1</code> if no other tab is displayed
    */
   public int getAdjacentTabIndex(int index) {
     checkIndex(index);
-    List<Integer> order = getDisplayedOrder();
+    List<Integer> order = getDisplayedOrder(index);
     int position = order.indexOf(index);
     if (position + 1 < order.size()) {
       return order.get(position + 1);
@@ -838,8 +838,8 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
 
   /**
    * Set whether arrow keys, Home and End only move focus along the tabs, in the
-   * order they are displayed, leaving selection to Enter and Space. Call this
-   * before adding tabs.
+   * order they are displayed and skipping hidden ones, leaving selection to
+   * Enter and Space. Call this before adding tabs.
    *
    * @param manual true to only move focus, false to also select the focused tab
    */
@@ -943,15 +943,19 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
   }
 
   /**
-   * Lists the indexes of the tabs as displayed. Moving a tab's element doesn't
-   * change its index, and can leave other elements among the tabs.
+   * Lists the indexes of the tabs as displayed, without hidden ones. Moving a
+   * tab's element doesn't change its index, and can leave other elements among
+   * the tabs.
+   *
+   * @param included the index of a tab to list even if it is hidden, or
+   *        <code>-1</code>
    */
-  private List<Integer> getDisplayedOrder() {
+  private List<Integer> getDisplayedOrder(int included) {
     List<Integer> order = new ArrayList<Integer>();
     for (Element element = tabBar.getElement().getFirstChildElement(); element != null;
         element = element.getNextSiblingElement()) {
       int index = indexOfTabElement(element);
-      if (index != -1) {
+      if (index != -1 && (index == included || isVisible(element))) {
         order.add(index);
       }
     }
@@ -960,7 +964,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
 
   /**
    * Makes one tab reachable with the Tab key: the focused one, else the selected
-   * one, else the first.
+   * one, else the first displayed.
    */
   private void updateTabStop() {
     if (!manualActivation || tabs.isEmpty()) {
@@ -968,7 +972,11 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
     }
     int stop = getFocusedTabIndex();
     if (stop == -1) {
-      stop = selectedIndex == -1 ? getDisplayedOrder().get(0) : selectedIndex;
+      stop = selectedIndex;
+    }
+    if (stop == -1) {
+      List<Integer> order = getDisplayedOrder(-1);
+      stop = order.isEmpty() ? -1 : order.get(0);
     }
     for (int i = 0; i < tabs.size(); i++) {
       tabs.get(i).getElement().setTabIndex(i == stop ? 0 : -1);
@@ -1092,7 +1100,7 @@ public class TabLayoutPanel extends ResizeComposite implements HasWidgets,
    * <code>-1</code> if the key doesn't move focus.
    */
   private int getKeyTarget(int index, int keyCode) {
-    List<Integer> order = getDisplayedOrder();
+    List<Integer> order = getDisplayedOrder(index);
     int count = order.size();
     int position = order.indexOf(index);
     switch (keyCode) {
